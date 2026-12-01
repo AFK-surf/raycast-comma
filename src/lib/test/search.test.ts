@@ -216,4 +216,46 @@ describe("Search Tasks", () => {
     ).rejects.toBeInstanceOf(Unauthorized);
     expect(await store.session()).toEqual(replacement);
   });
+
+  it("signals workspace_changed instead of mixing pages when a workspace disappears mid-pagination", async () => {
+    const server = fakeServer(ORIGIN, {
+      "GET /v1/comma/groups/grp_gone/conversations": () => ({ status: 404 }),
+      "GET /v1/comma/workspaces": () => ({
+        status: 200,
+        body: { data: [{ id: "wsp_2", group_id: "grp_2", name: "Only" }] },
+      }),
+      "GET /v1/comma/groups/grp_2/conversations": () => ({
+        status: 200,
+        body: {
+          data: [{ id: "cnv_other", title: "Other WS", status: "running" }],
+          has_more: false,
+        },
+      }),
+    });
+    const store = new CommaStore(memoryStore(), "production");
+    await store.setSession(session);
+    await store.setWorkspace({
+      id: "wsp_gone",
+      groupId: "grp_gone",
+      name: "Gone",
+    });
+
+    const result = await loadTaskPage(
+      {
+        store,
+        api: (token) => new CommaApi(ORIGIN, server.fetch, token),
+      },
+      "",
+      { workspaceId: "wsp_gone", next: "cur_2" },
+    );
+    expect(result).toEqual({
+      kind: "workspace_changed",
+      workspace: { id: "wsp_2", groupId: "grp_2", name: "Only" },
+    });
+    expect(await store.workspace()).toEqual({
+      id: "wsp_2",
+      groupId: "grp_2",
+      name: "Only",
+    });
+  });
 });
