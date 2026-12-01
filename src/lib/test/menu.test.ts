@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CommaApi, taskIsActive } from "../api";
-import { menuState } from "../menu";
+import { distinctMenuTitles, menuState } from "../menu";
 import { CommaStore } from "../store";
 import { fakeServer, memoryStore } from "./support";
 
@@ -144,5 +144,43 @@ describe("the menu bar", () => {
     const t = setup({ "GET /v1/comma/workspaces": () => ({ status: 401 }) });
     expect(await t.state()).toEqual({ kind: "signed_out" });
     expect(await t.store.session()).toBeUndefined();
+  });
+
+  it("keeps a replacement session when an older request returns 401", async () => {
+    const store = new CommaStore(memoryStore(), "production");
+    await store.setSession(session);
+    const replacement = {
+      token: "comma_sess_replacement",
+      email: "new@example.test",
+      expiresAt: 199,
+    };
+    const fetch = async () => {
+      await store.setSession(replacement);
+      return { status: 401, json: () => Promise.resolve({}) };
+    };
+    const result = await menuState(
+      store,
+      (token) => new CommaApi(origin, fetch, token),
+    );
+    expect(result).toEqual({ kind: "unavailable", email: "new@example.test" });
+    expect(await store.session()).toEqual(replacement);
+  });
+
+  it("disambiguates repeated task titles for sibling menu items", () => {
+    expect(
+      distinctMenuTitles([
+        { title: "Deploy" },
+        { title: "Deploy" },
+        { title: "Deploy (2)" },
+        { title: "Deploy" },
+        { title: "Unique" },
+      ]),
+    ).toEqual([
+      "Deploy",
+      "Deploy (2)",
+      "Deploy (2) (2)",
+      "Deploy (3)",
+      "Unique",
+    ]);
   });
 });

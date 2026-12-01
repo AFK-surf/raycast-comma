@@ -16,6 +16,6 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
-      - run: npx tsc --noEmit
       - run: npx ray validate --skip-owner --non-interactive --exit-on-error
       - run: npx ray build -e dist
+      - run: npx tsc --noEmit
